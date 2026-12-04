@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.sap_conexion</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base_setup.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='integration']" position="before">
+                <block title="Conexión con SAP" name="sap_conexion">
+                    <setting id="sap_url_setting" string="Servidor" help="Dirección https del servidor de SAP y mandante. Solo se hacen consultas de lectura.">
+                        <field name="sap_url" placeholder="https://sap.ejemplo.com"/>
+                        <div class="mt-2">
+                            <label for="sap_mandante" class="me-2"/>
+                            <field name="sap_mandante" placeholder="100"/>
+                        </div>
+                    </setting>
+                    <setting id="sap_usuario_setting" string="Usuario de conexión" help="Usuario técnico de SAP, de solo lectura, con permiso para los servicios que usa cada módulo.">
+                        <field name="sap_usuario"/>
+                        <div class="mt-2">
+                            <label for="sap_clave" class="me-2"/>
+                            <field name="sap_clave" password="True"/>
+                        </div>
+                        <div class="mt-2">
+                            <button name="action_sap_probar" type="object" string="Probar conexión" icon="fa-plug" class="btn-link px-0"/>
+                        </div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>

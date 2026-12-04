@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Cada módulo que consulta agrega la regla de su grupo, limitada a su origen -->
+    <record id="rule_sap_consulta_system" model="ir.rule">
+        <field name="name">Consultas a SAP: todas (Administrador del sistema)</field>
+        <field name="model_id" ref="model_sap_consulta"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+    </record>
+</odoo>

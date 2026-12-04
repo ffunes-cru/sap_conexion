@@ -1,0 +1,104 @@
+# Tests en cada push y despliegue al VPS (repo de infra ffunes-cru/servidor, privado):
+#
+# - tests: en un runner de GitHub, con las imágenes oficiales de Odoo 19 y PostgreSQL 16.
+# - staging: push a la rama principal, o a mano desde Actions → CI/CD → Run workflow (cualquier rama).
+# - produccion: tag v<versión del manifiesto>, con o sin la serie de Odoo, sobre un commit de la rama principal
+#   (desplegar.sh rechaza cualquier otro). Ej.: git tag v1.2.0 && git push origin v1.2.0
+#
+# Los dos despliegues van por SSH con una clave cuyo único comando posible es scripts/desplegar.sh del repo
+# de infra, con el entorno fijo (comando forzado en authorized_keys). Ver docs/despliegue.md.
+name: CI/CD
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DB_PORT: 5433
+      HTTP_PORT: 8079
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: sap_conexion
+
+      # Odoo y PostgreSQL en contenedores con la red del runner (--network host), y por lo tanto con su DNS:
+      # con la red propia de los contenedores de Actions, apt a veces no resolvía los espejos de Ubuntu.
+      - name: PostgreSQL
+        run: |
+          docker run -d --name db --network host -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=odoo \
+            postgres:16 -p "$DB_PORT"
+          until docker exec db pg_isready -q -p "$DB_PORT"; do sleep 1; done
+
+      - name: Instalar sap_conexion y correr sus tests
+        run: |
+          docker run --rm --network host --user root -e DB_PORT -e HTTP_PORT \
+            -v "$GITHUB_WORKSPACE/sap_conexion:/src:ro" --entrypoint bash odoo:19.0 -ec '
+              mkdir -p /ws/addons && cp -r /src /ws/addons/sap_conexion && chown -R odoo /ws
+              runuser -u odoo -- odoo --addons-path=/ws/addons \
+                --db_host=localhost --db_port="$DB_PORT" --db_user=odoo --db_password=odoo \
+                --http-port="$HTTP_PORT" -d sap_conexion_ci -i sap_conexion \
+                --test-tags=/sap_conexion --stop-after-init --log-level=test
+            '
+
+  staging:
+    needs: tests
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    environment: staging
+    concurrency:
+      group: desplegar-staging
+      cancel-in-progress: false
+    steps:
+      - name: Desplegar en staging por SSH
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+          DESTINO: ${{ secrets.STAGING_SSH_DESTINO }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$DESTINO" "sap_conexion $GITHUB_SHA"
+
+  produccion:
+    needs: tests
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: produccion
+    concurrency:
+      group: desplegar-produccion
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      # Con o sin la serie de Odoo: manifiesto 19.0.1.2.0 → tag v1.2.0 o v19.0.1.2.0
+      - name: El tag es la versión del manifiesto
+        run: |
+          read -r completa corta <<< "$(python3 -c "import ast
+          v = ast.literal_eval(open('__manifest__.py').read())['version']
+          p = v.split('.')
+          print(v, '.'.join(p[2:]) if len(p) == 5 else v)")"
+          case "$GITHUB_REF_NAME" in
+            "v$completa" | "v$corta") ;;
+            *) echo "::error::El tag $GITHUB_REF_NAME no es la versión del manifiesto (v$completa o v$corta)."; exit 1 ;;
+          esac
+      - name: Desplegar en producción por SSH
+        env:
+          SSH_KEY: ${{ secrets.PRODUCCION_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCCION_KNOWN_HOSTS }}
+          DESTINO: ${{ secrets.PRODUCCION_SSH_DESTINO }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$DESTINO" "sap_conexion $GITHUB_SHA"

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="sap_consulta_view_list" model="ir.ui.view">
+        <field name="name">sap.consulta.view.list</field>
+        <field name="model">sap.consulta</field>
+        <field name="arch" type="xml">
+            <list string="Consultas a SAP" create="0" edit="0" delete="0">
+                <field name="create_date" string="Fecha"/>
+                <field name="create_uid" string="Usuario"/>
+                <field name="origen"/>
+                <field name="entidad"/>
+                <field name="criterio"/>
+                <field name="cantidad"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="sap_consulta_view_search" model="ir.ui.view">
+        <field name="name">sap.consulta.view.search</field>
+        <field name="model">sap.consulta</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="create_uid" string="Usuario"/>
+                <field name="origen"/>
+                <field name="criterio"/>
+                <filter string="Fecha" name="fecha" date="create_date"/>
+                <group>
+                    <filter string="Módulo" name="por_origen" context="{'group_by': 'origen'}"/>
+                    <filter string="Usuario" name="por_usuario" context="{'group_by': 'create_uid'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_sap_consulta" model="ir.actions.act_window">
+        <field name="name">Consultas a SAP</field>
+        <field name="res_model">sap.consulta</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <menuitem id="menu_sap_consulta" name="Consultas a SAP" parent="base.menu_custom" action="action_sap_consulta"
+              groups="base.group_system" sequence="90"/>
+</odoo>
