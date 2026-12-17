@@ -77,7 +77,8 @@ class TestSapConexion(TransactionCase):
     def test_04_valores_y_nombres_del_filtro(self):
         self.assertEqual(sap.literal("O'Higgins"), "'O''Higgins'")
         self.assertEqual(sap.filtro([('A', 'eq', "x' or '1' eq '1")]), "A eq 'x'' or ''1'' eq ''1'")
-        for condicion in (("A eq '1' or B", 'eq', 'x'), ('A', 'ne', 'x')):
+        self.assertEqual(sap.filtro([('A', 'contains', "12'3"), ('B', 'eq', 'x')]), "contains(A,'12''3') and B eq 'x'")
+        for condicion in (("A eq '1' or B", 'eq', 'x'), ('A', 'ne', 'x'), ("A,'x') or contains(B", 'contains', 'x')):
             with self.assertRaises(ValueError):
                 sap.filtro([condicion])
         cliente = sap.SapCliente.desde_ajustes(self.env)

@@ -33,13 +33,17 @@ def literal(valor):
 def filtro(condiciones):
     """Expresión $filter a partir de [(campo, operador, valor)], unidas con `and`.
 
-    @param condiciones operadores `eq`, `ge` o `le`. El nombre del campo se valida; el valor se escapa.
+    @param condiciones operadores `eq`, `ge`, `le` o `contains` (el campo contiene el texto). El nombre del campo
+           se valida; el valor se escapa.
     """
     partes = []
     for campo, operador, valor in condiciones:
-        if not _CAMPO.match(campo) or operador not in ('eq', 'ge', 'le'):
+        if not _CAMPO.match(campo) or operador not in ('eq', 'ge', 'le', 'contains'):
             raise ValueError(f'Condición no permitida: {campo} {operador}')
-        partes.append(f'{campo} {operador} {literal(valor)}')
+        if operador == 'contains':
+            partes.append(f'contains({campo},{literal(str(valor))})')
+        else:
+            partes.append(f'{campo} {operador} {literal(valor)}')
     return ' and '.join(partes)
 
 
