@@ -51,9 +51,11 @@ Reglas para quien agrega consultas:
    módulo no sabe quién puede ver qué: no guarda códigos de cliente ni los relaciona con usuarios.
 2. Los métodos que consultan empiezan con **guion bajo**, para que no se puedan llamar por RPC.
 3. La ruta del servicio es una constante del módulo, nunca un dato del usuario.
-4. En un servicio **REST** (`_consultar_rest`) no hay verificación genérica de filas: el módulo tiene que
+4. La verificación de filas compara los **números sin los ceros a la izquierda**: SAP guarda `0030000111` y un
+   servicio OData puede devolver `30000111`. El módulo pasa la clave como la guarda SAP, con los ceros.
+5. En un servicio **REST** (`_consultar_rest`) no hay verificación genérica de filas: el módulo tiene que
    comprobar que la respuesta corresponde a lo que el usuario puede ver.
-5. Para ver su parte del registro, el módulo da a su grupo lectura sobre `sap.consulta` con una regla limitada
+6. Para ver su parte del registro, el módulo da a su grupo lectura sobre `sap.consulta` con una regla limitada
    a su `origen`.
 
 ## Tests
