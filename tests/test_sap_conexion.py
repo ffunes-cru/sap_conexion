@@ -50,6 +50,32 @@ class TestSapConexion(TransactionCase):
             self.assertEqual(len(self.Consulta._consultar_odata('prueba', SERVICIO, 'Documento', [])), 3,
                              'sin clave no se filtra: lo decide el módulo que consulta')
 
+    def test_02b_la_clave_numerica_se_compara_sin_ceros_a_la_izquierda(self):
+        """SAP puede devolver un número sin los ceros con los que lo guarda: es la misma clave."""
+        filas_sap = [
+            {'Documento': '53', 'Cliente': '30000111', '_Posicion': [
+                {'Cliente': '30000111'}, {'Cliente': '0030000111'}, {'Cliente': '30000112'}]},
+            {'Documento': '54', 'Cliente': '0030000111'},
+            {'Documento': '55', 'Cliente': '300001110'},
+            {'Documento': '56', 'Cliente': '30000111 '},
+            {'Documento': '57', 'Cliente': 30000111},
+        ]
+        with simular(filas_sap) as get, self.assertLogs('odoo.addons.sap_conexion.models.sap_consulta', 'WARNING'):
+            filas = self.Consulta._consultar_odata(
+                'prueba', SERVICIO, 'Documento', [], clave=('Cliente', '0030000111'))
+        self.assertEqual([fila['Documento'] for fila in filas], ['53', '54'])
+        self.assertEqual(filas[0]['_Posicion'], [{'Cliente': '30000111'}, {'Cliente': '0030000111'}])
+        self.assertEqual(get.call_args.kwargs['params']['$filter'], "Cliente eq '0030000111'",
+                         'el filtro se manda como lo resolvió el módulo')
+        # Una clave que no es un número se sigue comparando tal cual
+        with simular([{'Cliente': 'A'}, {'Cliente': '0A'}, {'Cliente': 'a'}]), self.assertLogs(level='WARNING'):
+            self.assertEqual(self.Consulta._consultar_odata('prueba', SERVICIO, 'Documento', [],
+                                                            clave=('Cliente', 'A')), [{'Cliente': 'A'}])
+        # Sin la clave en la fila no hay nada que comparar: se descarta
+        with simular([{'Documento': '1'}, {'Documento': '2', 'Cliente': None}]), self.assertLogs(level='WARNING'):
+            self.assertEqual(self.Consulta._consultar_odata('prueba', SERVICIO, 'Documento', [],
+                                                            clave=('Cliente', '0')), [])
+
     def test_03_registro_de_consultas(self):
         usuario = self.env['res.users'].with_context(no_reset_password=True).create({
             'name': 'Interno', 'login': 'interno_sap', 'group_ids': [(6, 0, [self.env.ref('base.group_user').id])]})

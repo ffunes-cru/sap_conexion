@@ -59,16 +59,36 @@ class SapConsulta(models.Model):
         return filas
 
     @api.model
+    def _clave_comparable(self, valor):
+        """Valor de una clave listo para comparar: un número, sin los ceros a la izquierda.
+
+        SAP guarda los números de cliente y de documento con ceros a la izquierda, pero un servicio OData los
+        puede devolver sin ellos (rutina de conversión ALPHA del campo). Los dos son el mismo número.
+        @return el valor sin ceros a la izquierda si es un texto de solo dígitos; si no, el valor tal cual.
+        """
+        if isinstance(valor, str) and valor.isdigit():
+            return valor.lstrip('0') or '0'
+        return valor
+
+    @api.model
     def _solo_de_la_clave(self, filas, campo, valor, entidad):
-        """Descarta (y avisa en el log) toda fila, propia o expandida, cuya clave no sea la pedida."""
+        """Descarta (y avisa en el log) toda fila, propia o expandida, cuya clave no sea la pedida.
+
+        Un número se compara sin los ceros a la izquierda (ver _clave_comparable).
+        """
+        pedido = self._clave_comparable(valor)
+
+        def es_de_la_clave(fila):
+            return campo in fila and self._clave_comparable(fila[campo]) == pedido
+
         propias = []
         for fila in filas:
-            if fila.get(campo) != valor:
+            if not es_de_la_clave(fila):
                 _logger.warning('SAP devolvió en %s una fila con otro valor de %s; se descarta.', entidad, campo)
                 continue
             for asociacion, hijas in fila.items():
                 if isinstance(hijas, list):
-                    fila[asociacion] = [hija for hija in hijas if hija.get(campo) == valor]
+                    fila[asociacion] = [hija for hija in hijas if es_de_la_clave(hija)]
                     if len(fila[asociacion]) != len(hijas):
                         _logger.warning('SAP devolvió en %s.%s filas con otro valor de %s; se descartan.',
                                         entidad, asociacion, campo)
